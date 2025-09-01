@@ -1,0 +1,13 @@
+body {
+    background-color: #f5f7ff;
+}
+.habit-card {
+    transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+}
+.habit-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 20px -5px rgba(0, 0, 0, 0.08);
+}
+.add-button {
+    background: linear-gradient(to right, #ff7e5f, #feb47b);
+}

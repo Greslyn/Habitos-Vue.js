@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Seguimiento de Hábitos - Vue.js</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3"></script>
+    <script src="https://unpkg.com/vue-router@4"></script>
+    <link rel="stylesheet" href="Design.css">
+</head>
+<body class="text-gray-800 font-sans">
+    <div id="app" class="container mx-auto p-4 max-w-xl">
+        <header-summary :total-habits="habits.length" :completed-habits="completedHabitsCount"></header-summary>
+        <main class="mt-6 bg-white p-6 rounded-2xl shadow-lg">
+            <router-view :habits="habits" @add-habit="addHabit" @toggle-completed="toggleCompleted" @delete-habit="deleteHabit" @update-habit="updateHabit"></router-view>
+        </main>
+    </div>
+    <script type="text/x-template" id="header-summary-template">
+        <header>
+            <div class="flex justify-between items-center mb-4">
+                <div>
+                    <p class="text-md text-gray-600">Total de hábitos: <span class="font-bold">{{ totalHabits }}</span></p>
+                    <p class="text-md text-gray-600">Completados hoy: <span class="font-bold text-green-500">{{ completedHabits }}</span></p>
+                </div>
+                <p class="text-lg font-semibold text-gray-600 text-right">
+                    Time: <span class="text-orange-500">{{ currentTime }}</span>
+                </p>
+            </div>
+            <h2 class="text-4xl font-bold text-center text-gray-800">✨Seguimiento de Hábitos✨</h2>
+        </header>
+    </script>
+    <script type="text/x-template" id="add-habit-form-template">
+        <form @submit.prevent="handleSubmit" class="mb-8">
+            <div class="flex items-center gap-2">
+                <input 
+                    type="text" 
+                    v-model="newHabitText" 
+                    placeholder="Ej: Leer 10 páginas al día"
+                    class="flex-grow p-3 border-2 border-gray-200 rounded-full focus:ring-2 focus:ring-orange-400 focus:border-transparent transition"
+                    required
+                >
+                <button 
+                    type="submit"
+                    class="add-button text-white font-bold py-3 px-8 rounded-full hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-orange-500 transition duration-300 ease-in-out shadow-md"
+                >
+                    Añadir
+                </button>
+            </div>
+        </form>
+    </script>
+    <script type="text/x-template" id="habit-list-template">
+        <div>
+            <div v-if="habits.length === 0" class="text-center text-gray-500 py-8">
+                <p>Aún no tienes hábitos. ¡Añade uno para empezar!</p>
+            </div>
+            <ul v-else class="space-y-3">
+                <li v-for="habit in habits" :key="habit.id" 
+                    class="habit-card flex items-center justify-between bg-gray-50 p-4 rounded-xl shadow-sm relative"
+                    :class="{ 'z-20': menuOpenFor === habit.id }">
+                    <div class="flex items-center gap-4 flex-grow">
+                        <button @click="$emit('toggleCompleted', habit.id)" 
+                                :class="habit.completed ? 'bg-red-500 border-red-500' : 'border-gray-300 border-2'"
+                                class="w-7 h-7 rounded-full flex-shrink-0 flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-400 transition-colors">
+                            <svg v-if="habit.completed" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7" />
+                            </svg>
+                        </button>
+                        <span v-if="editingId !== habit.id" :class="{ 'line-through text-gray-400': habit.completed }" class="font-medium text-lg flex-grow">
+                            {{ habit.text }}
+                        </span>
+                        <input v-else type="text" v-model="editText" @keyup.enter="saveEdit(habit.id)" @blur="saveEdit(habit.id)" class="font-medium text-lg flex-grow border-b-2 border-orange-400 focus:outline-none bg-transparent" v-focus>
+                    </div>
+                    <div class="flex items-center gap-2 relative">
+                        <template v-if="editingId !== habit.id">
+                             <router-link :to="'/habit/' + habit.id" class="text-sm text-gray-400 hover:text-orange-500 transition-colors">Detalles</router-link>
+                            <button @click="toggleMenu(habit.id)" class="text-gray-500 hover:text-gray-800 p-1 rounded-full">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                                    <path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z" />
+                                </svg>
+                            </button>
+                            <div v-if="menuOpenFor === habit.id" class="absolute right-0 top-8 bg-white border rounded-lg shadow-xl z-50 w-32 py-1">
+                                <button @click="startEditing(habit)" class="flex items-center gap-2 w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.5L16.732 3.732z" /></svg>
+                                    Editar
+                                </button>
+                                <button @click="$emit('deleteHabit', habit.id); menuOpenFor = null;" class="flex items-center gap-2 w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-gray-100">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                    Eliminar
+                                </button>
+                            </div>
+                        </template>
+                         <template v-else>
+                            <button @click="saveEdit(habit.id)" class="text-sm bg-green-500 text-white font-semibold py-1 px-3 rounded-lg hover:bg-green-600">Guardar</button>
+                            <button @click="cancelEdit" class="text-sm bg-gray-200 text-gray-700 font-semibold py-1 px-3 rounded-lg hover:bg-gray-300">Cancelar</button>
+                        </template>
+                    </div>
+                </li>
+            </ul>
+        </div>
+    </script>
+    <script type="text/x-template" id="home-view-template">
+        <div>
+            <add-habit-form @add-habit="$emit('addHabit', $event)"></add-habit-form>
+            <habit-list 
+                :habits="habits" 
+                @toggle-completed="$emit('toggleCompleted', $event)"
+                @delete-habit="$emit('deleteHabit', $event)"
+                @update-habit="$emit('updateHabit', $event)">
+            </habit-list>
+        </div>
+    </script>
+    <script type="text/x-template" id="habit-detail-view-template">
+        <div class="space-y-6">
+            <div v-if="habit">
+                <h2 class="text-3xl font-bold text-gray-800">{{ habit.text }}</h2>
+                <p class="text-lg mt-2" :class="habit.completed ? 'text-green-600' : 'text-yellow-600'">
+                    Estado hoy: {{ habit.completed ? 'Completado' : 'Pendiente' }}
+                </p>
+                <p class="text-gray-600 mt-4">
+                    Este hábito fue creado el {{ new Date(habit.id).toLocaleDateString('es-ES') }}.
+                </p>
+                 <p class="mt-4 text-gray-700">
+                    ¡Sigue así! La consistencia es la clave para construir buenos hábitos. Cada pequeño paso cuenta para un gran cambio.
+                </p>
+            </div>
+            <div v-else>
+                <h2 class="text-2xl font-semibold">Hábito no encontrado</h2>
+                <p>El hábito que buscas no existe o fue eliminado.</p>
+            </div>
+            <router-link to="/" class="inline-block mt-6 bg-gray-200 text-gray-800 font-bold py-2 px-4 rounded-lg hover:bg-gray-300 transition">
+                &larr; Volver a la lista
+            </router-link>
+        </div>
+    </script>
+    <script src="Habitos.js"></script>
+</body>
+</html>
